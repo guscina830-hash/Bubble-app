@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Bubble</title>
+<style>
+  :root {
+    --blue: #1747B8;
+    --blue-deep: #0B2A6F;
+    --blue-light: #4A7BEA;
+    --red: #E02B35;
+    --white: #FFFFFF;
+    --muted: #5B6B8C;
+  }
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+
+  #bubble {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  body.open #bubble { display: none; }
+
+  #bubbleButton {
+    position: relative;
+    width: 52px;
+    height: 52px;
+    padding: 0;
+    border-radius: 50%;
+    border: 3px solid var(--white);
+    background: radial-gradient(circle at 30% 28%, var(--blue-light), var(--blue) 55%, var(--blue-deep));
+    box-shadow: 0 0 0 3px var(--red), 0 2px 5px rgba(0, 0, 0, 0.35);
+  }
+  #bubbleButton::before,
+  #bubbleButton::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    border-radius: 50%;
+  }
+  #bubbleButton::before {
+    width: 18px;
+    height: 18px;
+    margin: -9px 0 0 -9px;
+    background: var(--white);
+  }
+  #bubbleButton::after {
+    width: 8px;
+    height: 8px;
+    margin: -4px 0 0 -4px;
+    background: var(--red);
+  }
+
+  #panel {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    border: 2px solid var(--blue);
+    border-radius: 16px;
+    overflow: hidden;
+    background: var(--white);
+  }
+  body.open #panel { display: flex; }
+
+  .header {
+    flex: none;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--blue);
+    color: var(--white);
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.2em;
+  }
+  .redline {
+    flex: none;
+    height: 4px;
+    background: var(--red);
+  }
+  .content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 12px;
+  }
+  #clock {
+    font-size: 36px;
+    font-weight: 800;
+    line-height: 1.1;
+    color: var(--blue-deep);
+    font-variant-numeric: tabular-nums;
+  }
+  #date {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .actions {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+    margin-top: 10px;
+  }
+  .action {
+    flex: 1;
+    height: 38px;
+    border-radius: 19px;
+    border: 2px solid;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  #collapseButton {
+    background: var(--white);
+    border-color: var(--blue);
+    color: var(--blue);
+  }
+  #closeButton {
+    background: var(--red);
+    border-color: var(--red);
+    color: var(--white);
+  }
+</style>
+</head>
+<body>
+  <div id="bubble">
+    <button id="bubbleButton" aria-label="Buka panel"></button>
+  </div>
+
+  <main id="panel">
+    <div class="header">BUBBLE</div>
+    <div class="redline"></div>
+    <div class="content">
+      <div id="clock">--:--:--</div>
+      <div id="date"></div>
+      <div class="actions">
+        <button id="collapseButton" class="action">Ciutkan</button>
+        <button id="closeButton" class="action">Tutup</button>
+      </div>
+    </div>
+  </main>
+
+<script>
+(() => {
+  'use strict';
+
+  const EXPANDED = { width: 240, height: 176 };
+  const COLLAPSED = { width: 64, height: 64 };
+  const SWAP_DELAY_MS = 80;
+
+  // Pengganti jembatan native agar file ini tetap bisa dipratinjau di Acode.
+  const bridge = window.Android || { resize() {}, close() {} };
+
+  const pad2 = (value) => String(value).padStart(2, '0');
+
+  function formatClock(date) {
+    return `${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`;
+  }
+
+  function formatDate(date) {
+    return date.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
+  }
+
+  const clockEl = document.getElementById('clock');
+  const dateEl = document.getElementById('date');
+  let clockTimer = null;
+
+  function renderClock() {
+    const now = new Date();
+    clockEl.textContent = formatClock(now);
+    dateEl.textContent = formatDate(now);
+  }
+
+  function startClock() {
+    renderClock();
+    clockTimer = setInterval(renderClock, 1000);
+  }
+
+  function stopClock() {
+    clearInterval(clockTimer);
+    clockTimer = null;
+  }
+
+  function expand() {
+    bridge.resize(EXPANDED.width, EXPANDED.height);
+    setTimeout(() => {
+      document.body.classList.add('open');
+      startClock();
+    }, SWAP_DELAY_MS);
+  }
+
+  function collapse() {
+    stopClock();
+    document.body.classList.remove('open');
+    setTimeout(() => bridge.resize(COLLAPSED.width, COLLAPSED.height), SWAP_DELAY_MS);
+  }
+
+  document.getElementById('bubbleButton').addEventListener('click', expand);
+  document.getElementById('collapseButton').addEventListener('click', collapse);
+  document.getElementById('closeButton').addEventListener('click', () => bridge.close());
+})();
+</script>
+</body>
+</html>
