@@ -13,9 +13,11 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.view.Gravity
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import android.widget.FrameLayout
 import kotlin.math.roundToInt
 
 internal fun clampPosition(value: Int, extent: Int, screen: Int): Int =
@@ -25,7 +27,8 @@ class BubbleService : Service() {
 
     private lateinit var windowManager: WindowManager
     private lateinit var layoutParams: WindowManager.LayoutParams
-    private var bubbleView: WebView? = null
+    private var bubbleRoot: DragLayout? = null
+    private var webView: WebView? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -58,7 +61,7 @@ class BubbleService : Service() {
             y = dp(START_Y_DP)
         }
 
-        val view = WebView(this).apply {
+        val web = WebView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
             settings.javaScriptEnabled = true
             settings.allowFileAccess = false
@@ -66,34 +69,45 @@ class BubbleService : Service() {
             addJavascriptInterface(BubbleBridge(), "Android")
             loadUrl("file:///android_asset/bubble.html")
         }
-        windowManager.addView(view, layoutParams)
-        bubbleView = view
+        val root = DragLayout(this) { dxPx, dyPx -> moveBubble(dxPx, dyPx) }
+        root.addView(
+            web,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        windowManager.addView(root, layoutParams)
+        webView = web
+        bubbleRoot = root
     }
 
     private fun detachBubble() {
-        bubbleView?.let {
+        bubbleRoot?.let {
             windowManager.removeView(it)
-            it.destroy()
+            it.removeAllViews()
         }
-        bubbleView = null
+        webView?.destroy()
+        bubbleRoot = null
+        webView = null
     }
 
-    private fun moveBubble(dxDp: Float, dyDp: Float) {
-        val view = bubbleView ?: return
+    private fun moveBubble(dxPx: Float, dyPx: Float) {
+        val root = bubbleRoot ?: return
         val screen = resources.displayMetrics
-        layoutParams.x = clampPosition(layoutParams.x + dp(dxDp), layoutParams.width, screen.widthPixels)
-        layoutParams.y = clampPosition(layoutParams.y + dp(dyDp), layoutParams.height, screen.heightPixels)
-        windowManager.updateViewLayout(view, layoutParams)
+        layoutParams.x = clampPosition(layoutParams.x + dxPx.roundToInt(), layoutParams.width, screen.widthPixels)
+        layoutParams.y = clampPosition(layoutParams.y + dyPx.roundToInt(), layoutParams.height, screen.heightPixels)
+        windowManager.updateViewLayout(root, layoutParams)
     }
 
     private fun resizeBubble(widthDp: Float, heightDp: Float) {
-        val view = bubbleView ?: return
+        val root = bubbleRoot ?: return
         val screen = resources.displayMetrics
         layoutParams.width = dp(widthDp)
         layoutParams.height = dp(heightDp)
         layoutParams.x = clampPosition(layoutParams.x, layoutParams.width, screen.widthPixels)
         layoutParams.y = clampPosition(layoutParams.y, layoutParams.height, screen.heightPixels)
-        windowManager.updateViewLayout(view, layoutParams)
+        windowManager.updateViewLayout(root, layoutParams)
     }
 
     private fun buildNotification(): Notification {
@@ -113,11 +127,6 @@ class BubbleService : Service() {
 
     // Metode ini dipanggil dari thread JavaScript, jadi harus dipindah ke thread utama.
     private inner class BubbleBridge {
-        @JavascriptInterface
-        fun moveBy(dx: Float, dy: Float) {
-            mainHandler.post { moveBubble(dx, dy) }
-        }
-
         @JavascriptInterface
         fun resize(widthDp: Float, heightDp: Float) {
             mainHandler.post { resizeBubble(widthDp, heightDp) }
